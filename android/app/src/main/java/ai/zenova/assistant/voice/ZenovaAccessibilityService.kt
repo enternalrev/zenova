@@ -26,10 +26,7 @@ class ZenovaAccessibilityService : AccessibilityService() {
         if (node == null) {
             // Try to find any editable field on screen.
             val editable = findEditable(rootInActiveWindow)
-            if (editable == null) {
-                performGlobalAction(GLOBAL_ACTION_PASTE)
-                return false
-            }
+            if (editable == null) return false
             return setText(editable, text)
         }
         return setText(node, text)
@@ -59,6 +56,13 @@ class ZenovaAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** Public bridge so Zenova's command engine can trigger global navigation actions. */
+    fun performGlobal(action: Int): Boolean = try {
+        performGlobalAction(action)
+    } catch (_: Exception) {
+        false
     }
 
     companion object {

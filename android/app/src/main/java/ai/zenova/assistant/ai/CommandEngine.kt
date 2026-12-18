@@ -256,23 +256,23 @@ class CommandEngine(private val context: Context) {
         // Navigation via accessibility
         if (t in setOf("go home", "home", "home screen")) {
             val acc = ZenovaAccessibilityService.instance
-            if (acc != null) { acc.globalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); return CommandResult(true, "Home.") }
+            if (acc != null) { acc.performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); return CommandResult(true, "Home.") }
             start(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return CommandResult(true, "Home.")
         }
         if (t in setOf("go back", "back", "back button")) {
             val acc = ZenovaAccessibilityService.instance
-            if (acc != null) { acc.globalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); return CommandResult(true, "Back.") }
+            if (acc != null) { acc.performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); return CommandResult(true, "Back.") }
             return CommandResult(true, "Enable Zenova device control in Accessibility settings to press Back.")
         }
         if (t in setOf("recent apps", "recents", "show recent apps")) {
             val acc = ZenovaAccessibilityService.instance
-            if (acc != null) { acc.globalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS); return CommandResult(true, "Recent apps.") }
+            if (acc != null) { acc.performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS); return CommandResult(true, "Recent apps.") }
             return CommandResult(true, "Enable Zenova device control in Accessibility settings for recent apps.")
         }
         if (t in setOf("open notification shade", "open notifications", "pull down notifications")) {
             val acc = ZenovaAccessibilityService.instance
-            if (acc != null) { acc.globalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); return CommandResult(true, "Opening notifications.") }
+            if (acc != null) { acc.performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); return CommandResult(true, "Opening notifications.") }
             return CommandResult(true, "Enable Zenova device control in Accessibility settings for this.")
         }
 
@@ -314,9 +314,9 @@ class CommandEngine(private val context: Context) {
             "flashlight" -> { val on = arg.trim().lowercase() !in setOf("off", "false", "0"); setTorch(on); "Flashlight ${if (on) "on" else "off"}." }
             "note" -> { val s = ChatStore(app); s.saveNotes(s.loadNotes() + arg); "Saved to notes." }
             "type" -> { ZenovaAccessibilityService.instance?.typeText(arg)?.let { "Typed it." } ?: "Copied to clipboard.".also { val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.setPrimaryClip(ClipData.newPlainText("Zenova", arg)) } }
-            "home" -> { ZenovaAccessibilityService.instance?.globalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); start(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Home." }
-            "back" -> { ZenovaAccessibilityService.instance?.globalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); "Back." }
-            "recents" -> { ZenovaAccessibilityService.instance?.globalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS); "Recent apps." }
+            "home" -> { ZenovaAccessibilityService.instance?.performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME); start(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Home." }
+            "back" -> { ZenovaAccessibilityService.instance?.performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); "Back." }
+            "recents" -> { ZenovaAccessibilityService.instance?.performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS); "Recent apps." }
             "alarm" -> handle("set alarm at $arg", settings).reply
             "timer" -> handle("set timer for $arg", settings).reply
             "volume" -> handle("volume $arg", settings).reply
