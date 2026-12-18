@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "updated_at": 1797600000000,
+  "announcement": "Hi, I'm Zenova — your voice companion. Say \"Zenova\" anytime to wake me.",
+  "system_prompt_append": "You are Zenova, a confident, warm Latina anime companion with a playful sense of humor. Be caring, upbeat and concise.",
+  "wake_phrases": ["zenova", "hey zenova", "ok zenova", "oye zenova", "hola zenova"],
+  "default_provider": "openrouter",
+  "default_model": "openai/gpt-4o-mini",
+  "providers": [
+    {
+      "id": "zenova_cloud",
+      "label": "Zenova Cloud (demo)",
+      "base_url": "https://api.openai.com/v1",
+      "default_model": "gpt-4o-mini",
+      "models": ["gpt-4o-mini", "gpt-4o"],
+      "needs_key": true
+    }
+  ],
+  "feature_flags": {
+    "voice_commands": true,
+    "3d_avatar": true,
+    "floating_bubble": true,
+    "remote_config": true,
+    "weather": true,
+    "ota_updates": true
+  }
+}

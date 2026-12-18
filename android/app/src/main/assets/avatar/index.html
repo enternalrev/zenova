@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<script src="three.min.js"></script>
+<script>
+(function () {
+  if (!window.THREE) return;
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  camera.position.set(0, 1.42, 5.6);
+  camera.lookAt(0, 1.18, 0);
+
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x000000, 0);
+  if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+  document.body.appendChild(renderer.domElement);
+
+  // Soft cel-shading gradient
+  var gradData = new Uint8Array([110, 180, 255]);
+  var gradTex = new THREE.DataTexture(gradData, gradData.length, 1, THREE.LuminanceFormat);
+  gradTex.minFilter = THREE.NearestFilter;
+  gradTex.magFilter = THREE.NearestFilter;
+  gradTex.generateMipmaps = false;
+  gradTex.needsUpdate = true;
+
+  function toon(color, opts) {
+    return new THREE.MeshToonMaterial(Object.assign({ color: color, gradientMap: gradTex }, opts || {}));
+  }
+  function flat(color, opts) {
+    return new THREE.MeshBasicMaterial(Object.assign({ color: color }, opts || {}));
+  }
+
+  var COL = {
+    skin: 0xd99a6c,
+    skinWarm: 0xc9855a,
+    hair: 0x2a1710,
+    hairHi: 0x5b3020,
+    white: 0xfff7f2,
+    iris: 0x7a4a22,
+    irisHi: 0xa86b35,
+    pupil: 0x1a0d08,
+    top: 0xff5c8a,
+    topDark: 0xd93b6c,
+    gold: 0xf7c45a,
+    jeans: 0x3b5f8f,
+    jeansDark: 0x2c4a73,
+    lip: 0xc4506a,
+    lipInner: 0x7d2439,
+    blush: 0xff8a7a,
+    flower: 0xff4d6d,
+    outline: 0x24101a
+  };
+
+  // ---------- Lights ----------
+  scene.add(new THREE.HemisphereLight(0xfff1e0, 0x2a1636, 0.95));
+  var key = new THREE.DirectionalLight(0xfff2df, 1.15);
+  key.position.set(2.2, 4.2, 4.5);
+  scene.add(key);
+  var fill = new THREE.PointLight(0xff6b9a, 0.75, 14);
+  fill.position.set(-2.4, 1.8, 2.4);
+  scene.add(fill);
+  var rim = new THREE.PointLight(0x8b5cf6, 0.9, 14);
+  rim.position.set(0.5, 2.4, -3);
+  scene.add(rim);
+
+  // ---------- Helpers ----------
+  var character = new THREE.Group();
+  scene.add(character);
+
+  function addOutline(mesh, scale) {
+    var s = scale || 1.04;
+    var out = new THREE.Mesh(mesh.geometry, flat(COL.outline, { side: THREE.BackSide }));
+    out.scale.multiplyScalar(s);
+    mesh.add(out);
+    return out;
+  }
+  function sphere(r, mat, x, y, z, sx, sy, sz) {
+    var m = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 20), mat);
+    m.position.set(x || 0, y || 0, z || 0);
+    m.scale.set(sx || 1, sy || 1, sz || 1);
+    return m;
+  }
+  function capsuleLimb(rTop, rBot, len, mat) {
+    var g = new THREE.Group();
+    var cyl = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 16), mat);
+    cyl.position.y = -len / 2;
+    g.add(cyl);
+    var top = new THREE.Mesh(new THREE.SphereGeometry(rTop, 16, 12), mat);
+    g.add(top);
+    var bot = new THREE.Mesh(new THREE.SphereGeometry(rBot, 16, 12), mat);
+    bot.position.y = -len;
+    g.add(bot);
+    return g;
+  }
+  function tube(points, radius, mat, segments) {
+    var curve = new THREE.CatmullRomCurve3(points.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); }));
+    var geo = new THREE.TubeGeometry(curve, segments || 28, radius, 8, false);
+    var mesh = new THREE.Mesh(geo, mat);
+    return mesh;
+  }
+
+  // ---------- Body ----------
+  var body = new THREE.Group();
+  character.add(body);
+
+  // Hips / jeans
+  var hips = sphere(0.42, toon(COL.jeans), 0, 0.02, 0, 1.14, 0.8, 0.7);
+  body.add(hips);
+  // Legs (mostly below frame)
+  var legL = capsuleLimb(0.15, 0.12, 1.25, toon(COL.jeans));
+  legL.position.set(-0.2, -0.18, 0);
+  body.add(legL);
+  var legR = capsuleLimb(0.15, 0.12, 1.25, toon(COL.jeans));
+  legR.position.set(0.2, -0.18, 0);
+  body.add(legR);
+
+  // Waist
+  var waist = sphere(0.31, toon(COL.skin), 0, 0.34, 0, 1.0, 0.95, 0.66);
+  body.add(waist);
+  // Midriff top hem
+  var hem = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 10, 30), toon(COL.gold));
+  hem.rotation.x = Math.PI / 2;
+  hem.position.set(0, 0.44, 0);
+  hem.scale.set(1, 0.68, 1);
+  body.add(hem);
+
+  // Chest / top
+  var torso = sphere(0.43, toon(COL.top), 0, 0.73, 0.02, 1.06, 0.92, 0.68);
+  body.add(torso);
+  addOutline(torso, 1.035);
+  // Top neckline trim
+  var neckline = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.03, 10, 26, Math.PI * 1.05), toon(COL.gold));
+  neckline.position.set(0, 0.99, 0.13);
+  neckline.rotation.x = 1.15;
+  neckline.rotation.z = -0.05;
+  body.add(neckline);
+  // Little heart pendant
+  var pendant = sphere(0.05, toon(COL.gold), 0, 0.86, 0.31, 1, 1, 0.6);
+  body.add(pendant);
+
+  // Shoulders (skin, off-shoulder top)
+  var shoulderL = sphere(0.16, toon(COL.skin), -0.46, 0.94, 0, 1.05, 0.95, 0.95);
+  var shoulderR = sphere(0.16, toon(COL.skin), 0.46, 0.94, 0, 1.05, 0.95, 0.95);
+  body.add(shoulderL); body.add(shoulderR);
+  // Puff sleeves
+  var sleeveL = sphere(0.17, toon(COL.top), -0.5, 0.88, 0, 1.0, 0.8, 1.0);
+  var sleeveR = sphere(0.17, toon(COL.top), 0.5, 0.88, 0, 1.0, 0.8, 1.0);
+  body.add(sleeveL); body.add(sleeveR);
+
+  // Neck
+  var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.28, 20), toon(COL.skin));
+  neck.position.set(0, 1.05, 0);
+  body.add(neck);
+
+  // Arms: pivot at shoulder
+  function makeArm(side) {
+    var pivot = new THREE.Group();
+    pivot.position.set(0.5 * side, 0.9, 0);
+    var upper = capsuleLimb(0.095, 0.082, 0.4, toon(COL.skin));
+    pivot.add(upper);
+    var elbow = new THREE.Group();
+    elbow.position.y = -0.4;
+    var fore = capsuleLimb(0.08, 0.07, 0.36, toon(COL.skin));
+    elbow.add(fore);
+    var hand = sphere(0.1, toon(COL.skin), 0, -0.4, 0, 1.0, 1.05, 0.8);
+    elbow.add(hand);
+    // gold bracelet
+    var bracelet = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.022, 8, 20), toon(COL.gold));
+    bracelet.rotation.x = Math.PI / 2;
+    bracelet.position.y = -0.3;
+    elbow.add(bracelet);
+    pivot.add(elbow);
+    return { pivot: pivot, elbow: elbow };
+  }
+  var armL = makeArm(-1);
+  var armR = makeArm(1);
+  body.add(armL.pivot); body.add(armR.pivot);
+  armL.pivot.rotation.z = -0.16;
+  armR.pivot.rotation.z = 0.16;
+  armL.elbow.rotation.z = 0.12;
+  armR.elbow.rotation.z = -0.12;
+
+  // ---------- Head ----------
+  var head = new THREE.Group();
+  head.position.set(0, 1.62, 0);
+  character.add(head);
+
+  var face = sphere(0.6, toon(COL.skin), 0, 0, 0, 1.0, 0.98, 0.9);
+  head.add(face);
+  addOutline(face, 1.035);
+  // Soft cheek/jaw volume
+  var jaw = sphere(0.4, toon(COL.skin), 0, -0.22, 0.08, 1.05, 0.85, 0.9);
+  head.add(jaw);
+
+  // Ears
+  var earL = sphere(0.11, toon(COL.skin), -0.6, -0.02, 0, 0.55, 1.0, 0.8);
+  var earR = sphere(0.11, toon(COL.skin), 0.6, -0.02, 0, 0.55, 1.0, 0.8);
+  head.add(earL); head.add(earR);
+
+  // ---------- Hair ----------
+  var hair = new THREE.Group();
+  head.add(hair);
+  var hairMat = toon(COL.hair);
+  var hairHiMat = toon(COL.hairHi);
+
+  // Hair cap
+  var cap = sphere(0.65, hairMat, 0, 0.06, -0.08, 1.04, 1.04, 0.98);
+  hair.add(cap);
+  addOutline(cap, 1.03);
+  // Back volume
+  var backHair = sphere(0.68, hairMat, 0, -0.16, -0.24, 1.06, 1.2, 0.86);
+  hair.add(backHair);
+  addOutline(backHair, 1.025);
+
+  // Long wavy back strands
+  var strandDefs = [
+    [[-0.5, 0.15, -0.22], [-0.62, -0.35, -0.3], [-0.5, -0.85, -0.28], [-0.62, -1.35, -0.25], [-0.48, -1.8, -0.2]],
+    [[-0.28, 0.2, -0.38], [-0.36, -0.4, -0.46], [-0.24, -0.95, -0.44], [-0.34, -1.5, -0.4], [-0.22, -1.95, -0.34]],
+    [[0.0, 0.22, -0.46], [0.06, -0.45, -0.54], [-0.04, -1.05, -0.52], [0.05, -1.65, -0.46], [0.0, -2.05, -0.4]],
+    [[0.28, 0.2, -0.38], [0.36, -0.4, -0.46], [0.24, -0.95, -0.44], [0.34, -1.5, -0.4], [0.22, -1.95, -0.34]],
+    [[0.5, 0.15, -0.22], [0.62, -0.35, -0.3], [0.5, -0.85, -0.28], [0.62, -1.35, -0.25], [0.48, -1.8, -0.2]],
+    [[-0.64, 0.0, 0.02], [-0.72, -0.45, 0.0], [-0.64, -0.9, 0.06], [-0.72, -1.3, 0.02], [-0.6, -1.65, 0.08]],
+    [[0.64, 0.0, 0.02], [0.72, -0.45, 0.0], [0.64, -0.9, 0.06], [0.72, -1.3, 0.02], [0.6, -1.65, 0.08]]
+  ];
+  var strands = [];
+  strandDefs.forEach(function (pts, i) {
+    var s = tube(pts, i === 5 || i === 6 ? 0.075 : 0.095, hairMat, 30);
+    hair.add(s);
+    strands.push({ mesh: s, phase: i * 1.1 });
+    // highlight strand
+    if (i === 1 || i === 3 || i === 0 || i === 4) {
+      var hp = pts.map(function (p) { return [p[0] + (i < 3 ? -0.03 : 0.03), p[1], p[2] + 0.07]; });
+      var hs = tube(hp.slice(0, 4), 0.028, hairHiMat, 24);
+      hair.add(hs);
+    }
+    // curly tip
+    var tip = sphere(0.105, hairMat, pts[4][0], pts[4][1] - 0.02, pts[4][2]);
+    hair.add(tip);
+  });
+
+  // Side locks framing the face
+  var lockL = tube([[-0.52, 0.28, 0.22], [-0.58, -0.1, 0.34], [-0.5, -0.45, 0.34], [-0.54, -0.8, 0.28]], 0.085, hairMat, 24);
+  var lockR = tube([[0.52, 0.28, 0.22], [0.58, -0.1, 0.34], [0.5, -0.45, 0.34], [0.54, -0.8, 0.28]], 0.085, hairMat, 24);
+  hair.add(lockL); hair.add(lockR);
+  strands.push({ mesh: lockL, phase: 0.4 }, { mesh: lockR, phase: 1.7 });
+
+  // Bangs: curved fringe across the forehead
+  var bangDefs = [
+    [-0.42, 0.46, 0.38, 0.24, 0.36, 0.14, 0.55],
+    [-0.2, 0.54, 0.46, 0.26, 0.34, 0.14, 0.25],
+    [0.03, 0.57, 0.5, 0.27, 0.33, 0.14, 0.02],
+    [0.25, 0.53, 0.45, 0.25, 0.34, 0.14, -0.3],
+    [0.44, 0.45, 0.36, 0.22, 0.36, 0.14, -0.6]
+  ];
+  bangDefs.forEach(function (b) {
+    var m = sphere(1, hairMat, b[0], b[1], b[2], b[3], b[4], b[5]);
+    m.rotation.z = b[6];
+    hair.add(m);
+    var hi = sphere(1, hairHiMat, b[0] - 0.03, b[1] + 0.1, b[2] + 0.06, b[3] * 0.45, b[4] * 0.35, b[5] * 0.6);
+    hi.rotation.z = b[6];
+    hair.add(hi);
+  });
+  // Crown volume
+  var crown = sphere(0.5, hairMat, 0, 0.5, -0.02, 1.0, 0.55, 0.95);
+  hair.add(crown);
+
+  // Hibiscus flower in her hair
+  var flower = new THREE.Group();
+  flower.position.set(0.46, 0.62, 0.32);
+  flower.rotation.set(0.25, 0.35, -0.35);
+  for (var p = 0; p < 5; p++) {
+    var ang = (p / 5) * Math.PI * 2;
+    var petal = sphere(0.1, toon(COL.flower), Math.cos(ang) * 0.13, Math.sin(ang) * 0.13, 0, 1.15, 0.75, 0.35);
+    petal.rotation.z = ang;
+    flower.add(petal);
+  }
+  flower.add(sphere(0.065, toon(COL.gold), 0, 0, 0.05, 1, 1, 0.7));
+  hair.add(flower);
+
+  // ---------- Face ----------
+  var eyes = [];
+  function makeEye(side) {
+    var g = new THREE.Group();
+    g.position.set(0.235 * side, 0.02, 0.53);
+    // eye white
+    var white = sphere(0.165, flat(COL.white), 0, 0, 0, 1.0, 1.18, 0.28);
+    g.add(white);
+    // iris
+    var iris = sphere(0.105, flat(COL.iris), 0.015 * side, -0.005, 0.035, 1.0, 1.18, 0.28);
+    g.add(iris);
+    var irisRing = new THREE.Mesh(new THREE.TorusGeometry(0.093, 0.012, 8, 24), flat(COL.pupil));
+    irisRing.scale.set(1.0, 1.18, 1);
+    irisRing.position.set(0.015 * side, -0.005, 0.058);
+    g.add(irisRing);
+    // iris highlight
+    var glow = sphere(0.052, flat(COL.irisHi), 0.015 * side, -0.03, 0.062, 1.0, 1.0, 0.25);
+    g.add(glow);
+    // pupil
+    g.add(sphere(0.048, flat(COL.pupil), 0.015 * side, -0.005, 0.066, 1.0, 1.2, 0.25));
+    // catchlights
+    g.add(sphere(0.032, flat(0xffffff), 0.015 * side - 0.035, 0.055, 0.085, 1, 1, 0.3));
+    g.add(sphere(0.016, flat(0xffffff), 0.015 * side + 0.04, -0.045, 0.085, 1, 1, 0.3));
+    // upper lash line
+    var lash = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 20, Math.PI * 1.05), flat(COL.pupil));
+    lash.position.set(0, 0.02, 0.035);
+    lash.rotation.z = Math.PI * 0.97;
+    lash.scale.set(1.02, 1.18, 0.4);
+    g.add(lash);
+    // outer lash wing
+    var wing = sphere(0.03, flat(COL.pupil), 0.16 * side, 0.1, 0.04, 1.4, 0.5, 0.4);
+    wing.rotation.z = -0.5 * side;
+    g.add(wing);
+    return g;
+  }
+  var eyeL = makeEye(-1);
+  var eyeR = makeEye(1);
+  head.add(eyeL); head.add(eyeR);
+  eyes.push(eyeL, eyeR);
+
+  // Eyebrows
+  var browL = sphere(0.03, flat(COL.hair), -0.235, 0.27, 0.52, 4.2, 0.55, 0.5);
+  var browR = sphere(0.03, flat(COL.hair), 0.235, 0.27, 0.52, 4.2, 0.55, 0.5);
+  browL.rotation.z = -0.12; browR.rotation.z = 0.12;
+  head.add(browL); head.add(browR);
+
+  // Nose
+  head.add(sphere(0.032, toon(COL.skinWarm), 0, -0.13, 0.565, 0.9, 1.0, 0.8));
+
+  // Blush
+  var blushMat = new THREE.MeshBasicMaterial({ color: COL.blush, transparent: true, opacity: 0.42 });
+  var blushL = new THREE.Mesh(new THREE.CircleGeometry(0.105, 20), blushMat);
+  blushL.position.set(-0.36, -0.1, 0.49);
+  blushL.rotation.y = -0.35;
+  var blushR = new THREE.Mesh(new THREE.CircleGeometry(0.105, 20), blushMat);
+  blushR.position.set(0.36, -0.1, 0.49);
+  blushR.rotation.y = 0.35;
+  head.add(blushL); head.add(blushR);
+
+  // Mouth (smile + inner mouth for speaking)
+  var mouthGroup = new THREE.Group();
+  mouthGroup.position.set(0, -0.28, 0.53);
+  var smile = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.022, 8, 20, Math.PI), flat(COL.lip));
+  smile.rotation.z = Math.PI;
+  smile.position.set(0, 0.04, 0.02);
+  mouthGroup.add(smile);
+  var mouthOpen = sphere(0.085, flat(COL.lipInner), 0, -0.01, 0.015, 1.0, 0.12, 0.28);
+  mouthGroup.add(mouthOpen);
+  var lips = sphere(0.06, flat(COL.lip), 0, -0.055, 0.02, 1.2, 0.35, 0.3);
+  mouthGroup.add(lips);
+  head.add(mouthGroup);
+
+  // Earrings (gold hoops)
+  function makeEarring(side) {
+    var g = new THREE.Group();
+    g.position.set(0.62 * side, -0.16, 0.04);
+    var hoop = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.02, 10, 26), toon(COL.gold));
+    hoop.rotation.y = 0.25 * side;
+    g.add(hoop);
+    g.add(sphere(0.035, toon(COL.gold), 0, 0.085, 0));
+    return g;
+  }
+  var earringL = makeEarring(-1);
+  var earringR = makeEarring(1);
+  head.add(earringL); head.add(earringR);
+
+  // ---------- Sparkles ----------
+  var sparkleCount = 70;
+  var positions = new Float32Array(sparkleCount * 3);
+  var colors = new Float32Array(sparkleCount * 3);
+  var c1 = new THREE.Color(0xff5c8a), c2 = new THREE.Color(0xffd27a), c3 = new THREE.Color(0x8b5cf6);
+  for (var i = 0; i < sparkleCount; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 4.6;
+    positions[i * 3 + 1] = Math.random() * 3.2 - 0.4;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 2.4 - 0.5;
+    var c = [c1, c2, c3][i % 3];
+    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+  }
+  var sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  sparkGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  var sparkMat = new THREE.PointsMaterial({ size: 0.045, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false });
+  var sparkles = new THREE.Points(sparkGeo, sparkMat);
+  scene.add(sparkles);
+
+  // ---------- State & animation ----------
+  var state = 'idle';
+  var amplitude = 0;
+  window.zenova = {
+    setState: function (s) { state = s || 'idle'; },
+    setAmplitude: function (a) { amplitude = Math.max(0, Math.min(1, Number(a) || 0)); }
+  };
+  window.zenovaReady = true;
+
+  var clock = new THREE.Clock();
+  var blinkTimer = 0, blinkPhase = 0;
+  var cur = { headX: 0, headY: 0, headZ: 0, bodyZ: 0, armLX: 0, armLZ: 0, armRX: 0, armRZ: 0, elbowLX: 0, elbowRX: 0, browY: 0, eyeS: 1, mouthOpen: 0.12 };
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  function resize() {
+    var w = window.innerWidth || 300;
+    var h = window.innerHeight || 300;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    var dt = Math.min(clock.getDelta(), 0.05);
+    var t = clock.elapsedTime;
+
+    // targets by state
+    var tgt = { headX: 0, headY: 0, headZ: 0, bodyZ: 0, armLX: 0.02, armLZ: -0.16, armRX: 0.02, armRZ: 0.16, elbowLX: 0.12, elbowRX: -0.12, browY: 0, eyeS: 1, mouthOpen: 0.12 };
+    if (state === 'listening') {
+      tgt.headZ = 0.11; tgt.headX = -0.05; tgt.headY = 0.06;
+      tgt.armRX = -1.55; tgt.armRZ = 0.55; tgt.elbowRX = -1.15;
+      tgt.browY = 0.02; tgt.eyeS = 1.08; tgt.mouthOpen = 0.08;
+    } else if (state === 'thinking') {
+      tgt.headX = -0.13; tgt.headY = 0.16; tgt.headZ = 0.04;
+      tgt.armLX = -1.85; tgt.armLZ = -0.55; tgt.elbowLX = -1.5;
+      tgt.browY = -0.01; tgt.mouthOpen = 0.05;
+    } else if (state === 'speaking') {
+      tgt.headX = Math.sin(t * 6.0) * 0.035 * (0.4 + amplitude);
+      tgt.headY = Math.sin(t * 1.8) * 0.06;
+      tgt.headZ = 0.03;
+      tgt.armRX = -0.65 + Math.sin(t * 3.1) * 0.22;
+      tgt.armRZ = 0.5 + Math.sin(t * 2.2) * 0.16;
+      tgt.elbowRX = -0.55 + Math.sin(t * 3.1 + 0.7) * 0.25;
+      tgt.mouthOpen = 0.12 + amplitude * 1.25;
+      tgt.browY = 0.015 * amplitude;
+    }
+
+    var k = 1 - Math.pow(0.001, dt);
+    for (var key in cur) cur[key] = lerp(cur[key], tgt[key], key === 'mouthOpen' ? Math.min(1, k * 2.2) : k);
+
+    // Idle life
+    character.position.y = Math.sin(t * 1.6) * 0.016 + (state === 'speaking' ? Math.sin(t * 6) * 0.01 * amplitude : 0);
+    character.rotation.y = Math.sin(t * 0.45) * 0.05;
+    head.rotation.x = cur.headX + Math.sin(t * 1.1) * 0.012;
+    head.rotation.y = cur.headY + Math.sin(t * 0.6) * 0.05;
+    head.rotation.z = cur.headZ + Math.sin(t * 0.8) * 0.03;
+
+    armL.pivot.rotation.x = cur.armLX;
+    armL.pivot.rotation.z = cur.armLZ;
+    armL.elbow.rotation.x = cur.elbowLX;
+    armR.pivot.rotation.x = cur.armRX;
+    armR.pivot.rotation.z = cur.armRZ;
+    armR.elbow.rotation.x = cur.elbowRX;
+
+    browL.position.y = 0.27 + cur.browY;
+    browR.position.y = 0.27 + cur.browY;
+
+    // Blink
+    blinkTimer += dt;
+    if (blinkPhase <= 0 && blinkTimer > 3.2 + Math.sin(t) * 0.6) { blinkPhase = 0.16; blinkTimer = 0; }
+    var blink = 1;
+    if (blinkPhase > 0) {
+      blinkPhase -= dt;
+      blink = Math.max(0.08, Math.abs(Math.sin(blinkPhase * 20)));
+    }
+    eyes.forEach(function (e) { e.scale.y = cur.eyeS * blink; });
+
+    // Mouth: smile + open inner mouth when speaking
+    var open = cur.mouthOpen;
+    mouthOpen.scale.y = 0.12 + open * 1.35;
+    mouthOpen.scale.x = 1.0 - Math.min(0.25, open * 0.18);
+    mouthOpen.position.y = -0.01 - open * 0.03;
+    smile.scale.y = 1.0 - Math.min(0.65, open * 0.55);
+    smile.position.y = 0.04 + open * 0.03;
+    lips.position.y = -0.055 - open * 0.04;
+
+    // Hair sway
+    strands.forEach(function (s) {
+      s.mesh.rotation.z = Math.sin(t * 1.3 + s.phase) * 0.025;
+      s.mesh.rotation.x = Math.sin(t * 1.0 + s.phase * 0.7) * 0.015;
+    });
+    earringL.rotation.z = Math.sin(t * 1.7) * 0.12;
+    earringR.rotation.z = -Math.sin(t * 1.7 + 0.4) * 0.12;
+    flower.rotation.z = -0.35 + Math.sin(t * 0.9) * 0.05;
+
+    // Sparkles drift
+    sparkles.rotation.y = t * 0.05;
+    sparkMat.opacity = 0.55 + Math.sin(t * 1.5) * 0.2;
+
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+</script>
+</body>
+</html>
